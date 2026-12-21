@@ -198,7 +198,7 @@ const sakura = {
     foto(c, d, b, circulo(b), { fondo: p.a, tinta: p.b });
     c.strokeStyle = rgba(p.b, .55); c.lineWidth = 2; c.beginPath(); c.arc(540, 425, 238, 0, TAU); c.stroke();
     flor(c, 372, 585, 52, p.b, p.a); flor(c, 432, 640, 32, p.b, p.a); lluvia(c, 4, 4, p.b, [40, 660, 70, 640], .55); lluvia(c, 9, 4, p.b, [970, 640, 70, 640], .55);
-    pila(c, 540, 690, 1385, 'c', [
+    pila(c, 540, 680, 1335, 'c', [
       para(d, { f: F.bask, it: 1, s: 34, w: 800, c: p.b, g: 12 }),
       T(d.intro + ' ' + d.evento, { f: F.bask, s: 36, w: 860, c: p.b, g: 6, n: 2 }),
       T(d.nombre, { f: F.dm, s: 158, s2: 122, w: 900, n: 2, lh: 1.04, c: p.b, g: 12 }),
@@ -209,7 +209,7 @@ const sakura = {
       ...extra(d, { f: F.pop, s: 27, w: 800, c: p.b, lh: 1.4, g: 2 }),
       T(d.mensaje, { f: F.bask, it: 1, s: 28, w: 780, n: 2, lh: 1.4, c: p.b })
     ]);
-    logo(c, p.b, 90, 1440, 210);
+    logo(c, p.b, 440, 1372, 200);
   }
 };
 

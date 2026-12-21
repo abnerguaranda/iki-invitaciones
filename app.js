@@ -75,6 +75,28 @@ $('form').addEventListener('input', e => {
 });
 function falta(id, msg) { $('e-' + id).textContent = msg; if (msg) { $(id).setAttribute('aria-invalid', 'true'); $(id).setAttribute('aria-describedby', 'e-' + id); } else $(id).removeAttribute('aria-invalid'); }
 
+/* ---------- pasos (solo se ven en pantallas angostas) ---------- */
+const PASOS = ['Diseño', 'Datos', 'Foto', 'Invitados'], OBLIGATORIOS = { nombre: 'Escribe el nombre', fecha: 'Elige la fecha', hora: 'Elige la hora' };
+let paso = 0;
+function irA(n) {
+  paso = n; document.querySelector('.app').dataset.paso = n;
+  document.querySelectorAll('[data-paso]').forEach(s => { if (s.tagName === 'SECTION') s.classList.toggle('activo', +s.dataset.paso === n); });
+  [...$('pasos').children].forEach((b, i) => i === n ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
+  $('atras').classList.toggle('fuera', !n); $('siguiente').classList.toggle('fuera', n === 3); $('generar').classList.toggle('fuera', n < 3);
+  if (n < 3) $('siguiente').textContent = 'Siguiente: ' + PASOS[n + 1].toLowerCase();
+  scrollTo(0, 0);
+}
+// Marca lo que falta y lleva al primer campo pendiente
+function completo() {
+  let mal = null;
+  for (const id in OBLIGATORIOS) { const f = !v(id); falta(id, f ? OBLIGATORIOS[id] : ''); if (f && !mal) mal = id; }
+  if (mal) { if (paso !== 1) irA(1); $(mal).focus(); }
+  return !mal;
+}
+[...$('pasos').children].forEach((b, i) => { b.onclick = () => irA(i); });
+$('atras').onclick = () => irA(paso - 1);
+$('siguiente').onclick = () => { if (paso !== 1 || completo()) irA(paso + 1); };
+
 /* ---------- foto ---------- */
 async function cargarFoto(f) {
   if (!f) return; $('e-foto').textContent = '';
@@ -111,11 +133,12 @@ for (const ev of ['pointerup', 'pointercancel']) lienzo.addEventListener(ev, e =
 lienzo.addEventListener('wheel', e => { if (!est.foto) return; e.preventDefault(); acercar(est.zoom * Math.exp(-e.deltaY / 600)); todo(); }, { passive: false });
 
 /* ---------- generar y compartir ---------- */
-let archivo = null, enlace = '';
+const EN_CLAUDE = !!window.claude || self !== top, WEB = 'https://web.whatsapp.com/', PUBLICA = 'https://abnerguaranda.github.io/iki-invitaciones/';
+const MOVIL = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let archivo = null, enlace = '', puede = false;
+function nota(t, texto, url) { $('nota').textContent = t; if (url) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = texto; $('nota').append(a, '.'); } }
 $('generar').onclick = async () => {
-  const req = { nombre: 'Escribe el nombre', fecha: 'Elige la fecha', hora: 'Elige la hora' }; let mal = null;
-  for (const id in req) { const f = !v(id); falta(id, f ? req[id] : ''); if (f && !mal) mal = id; }
-  if (mal) { $(mal).focus(); return; }
+  if (!completo()) return;
   const b = $('generar'); b.disabled = true;
   try {
     pintar(ctx, est.pl, datos());
@@ -124,30 +147,43 @@ $('generar').onclick = async () => {
     archivo = new File([blob], `Invitacion-IKI-${slug}.jpg`, { type: 'image/jpeg' });
     if (enlace) URL.revokeObjectURL(enlace); enlace = URL.createObjectURL(blob);
     $('resultado').src = enlace; $('descargar').href = enlace; $('descargar').download = archivo.name;
-    const puede = !!navigator.canShare?.({ files: [archivo] }), copia = !!(navigator.clipboard?.write && window.ClipboardItem);
-    $('compartir').hidden = !puede; $('copiar').hidden = !copia; $('descargar').classList.toggle('lleno', !puede);
-    $('nota').textContent = puede ? 'Elige WhatsApp en la lista que se abre y luego el contacto o grupo.' : copia ? 'Descárgala, o cópiala y pégala en el chat de WhatsApp Web.' : 'Descárgala y adjúntala en el chat de WhatsApp.';
+    // En celular se abre el menú del sistema con la imagen adjunta. En computadora ese menú no incluye WhatsApp: se copia y se pega en WhatsApp Web.
+    puede = !EN_CLAUDE && MOVIL && !!navigator.canShare?.({ files: [archivo] });
+    const copia = !MOVIL && !!(navigator.clipboard?.write && window.ClipboardItem);
+    $('compartir').hidden = !puede && !copia; $('compartir').textContent = puede ? 'Compartir por WhatsApp' : 'Copiar y abrir WhatsApp Web';
+    $('descargar').classList.toggle('lleno', !puede && !copia);
+    if (puede) nota('Elige WhatsApp en la lista que se abre y luego el contacto o grupo.');
+    else if (copia) nota('En WhatsApp Web abre el chat y pega la imagen con Ctrl + V (⌘ + V en Mac).');
+    else if (EN_CLAUDE) nota('Dentro de Claude no se puede enviar directo a WhatsApp. Descárgala, o crea la invitación en ', 'la página de IKI', PUBLICA);
+    else nota('Este navegador no permite enviarla directo. Mantén presionada la imagen para compartirla, o abre esta página en Chrome o Safari.');
     $('listo').showModal();
-  } catch { $('pista').hidden = false; $('pista').textContent = 'No se pudo generar la imagen. Inténtalo otra vez.'; }
+  } catch { $('pista').hidden = false; $('pista').className = 'aviso'; $('pista').textContent = 'No se pudo generar la imagen. Inténtalo otra vez.'; }
   b.disabled = false;
 };
-$('compartir').onclick = async () => { try { await navigator.share({ files: [archivo] }); } catch (e) { if (e.name !== 'AbortError') $('nota').textContent = 'No se pudo abrir el menú para compartir. Usa Descargar y adjúntala en WhatsApp.'; } };
-$('copiar').onclick = async () => {
+$('compartir').onclick = async () => {
+  if (puede) {
+    try { await navigator.share({ files: [archivo] }); }
+    catch (e) { if (e.name !== 'AbortError') { $('descargar').classList.add('lleno'); nota('No se pudo abrir el menú para compartir. Descarga la imagen y adjúntala en el chat de WhatsApp.'); } }
+    return;
+  }
   try {
-    const png = new Promise(r => lienzo.toBlob(r, 'image/png'));
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); $('nota').textContent = 'Imagen copiada. Pégala en el chat de WhatsApp.';
-  } catch { $('nota').textContent = 'No se pudo copiar. Usa Descargar, o mantén presionada la imagen para guardarla.'; }
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise((r, x) => lienzo.toBlob(b => b ? r(b) : x(), 'image/png')) })]);
+    nota('Imagen copiada. Pégala en el chat con Ctrl + V (⌘ + V en Mac). Si no se abrió, entra a ', 'WhatsApp Web', WEB);
+    window.open(WEB, '_blank', 'noopener');
+  } catch { $('descargar').classList.add('lleno'); nota('No se pudo copiar. Descarga la imagen y adjúntala en ', 'WhatsApp Web', WEB); }
 };
+// En el artefacto de Claude la descarga pasa por la página
+window.claude?.use?.('downloads').then(d => { if (d) $('descargar').addEventListener('click', e => { e.preventDefault(); d.save({ filename: archivo.name, data: archivo }).catch(() => nota('No se descargó. Mantén presionada la imagen, o haz clic derecho, para guardarla.')); }); }).catch(() => {});
 $('cerrar').onclick = () => $('listo').close();
-$('nueva').onclick = () => { $('form').reset(); est.foto = null; est.zoom = 1; hayFoto(false); ponerTipo(); ['nombre', 'fecha', 'hora'].forEach(i => falta(i, '')); todo(); $('nombre').focus(); };
+$('nueva').onclick = () => { $('form').reset(); est.foto = null; est.zoom = 1; hayFoto(false); ponerTipo(); ['nombre', 'fecha', 'hora'].forEach(i => falta(i, '')); todo(); irA(1); $('nombre').focus(); };
 
 /* ---------- borrador: conserva lo escrito si se recarga la página ---------- */
 const CLAVE = 'iki-invitacion';
-const guardar = () => { try { sessionStorage.setItem(CLAVE, JSON.stringify({ pl: est.pl, col: est.col, c: Object.fromEntries(CAMPOS.map(i => [i, $(i).value])) })); } catch {} };
+const guardar = () => { try { sessionStorage.setItem(CLAVE, JSON.stringify({ paso, pl: est.pl, col: est.col, c: Object.fromEntries(CAMPOS.map(i => [i, $(i).value])) })); } catch {} };
 addEventListener('pagehide', guardar); document.addEventListener('visibilitychange', guardar);
 ponerTipo();
-try { const g = JSON.parse(sessionStorage.getItem(CLAVE)); if (g) { if (PLANTILLAS[g.pl]) est.pl = g.pl; g.col.forEach((x, i) => { if (PLANTILLAS[i]?.colores[x]) est.col[i] = x; }); $('tipo').value = g.c.tipo; ponerTipo(); for (const i of CAMPOS) if (g.c[i] != null) $(i).value = g.c[i]; } } catch {}
+try { const g = JSON.parse(sessionStorage.getItem(CLAVE)); if (g) { if (PASOS[g.paso]) paso = g.paso; if (PLANTILLAS[g.pl]) est.pl = g.pl; g.col.forEach((x, i) => { if (PLANTILLAS[i]?.colores[x]) est.col[i] = x; }); $('tipo').value = g.c.tipo; ponerTipo(); for (const i of CAMPOS) if (g.c[i] != null) $(i).value = g.c[i]; } } catch {}
 
-$('marca').src = window.IKI_ASSETS.logo; marcar();
-IKI.cargar().then(() => { todo(); $('generar').disabled = false; }).catch(() => { $('pista').hidden = false; $('pista').textContent = 'No se pudo cargar el diseño. Recarga la página.'; });
+$('marca').src = window.IKI_ASSETS.logo; marcar(); irA(paso);
+IKI.cargar().then(() => { todo(); $('generar').disabled = false; }).catch(() => { $('pista').hidden = false; $('pista').className = 'aviso'; $('pista').textContent = 'No se pudo cargar el diseño. Recarga la página.'; });
 })();
