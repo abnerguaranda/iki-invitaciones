@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#dbccb7">
 <!-- Al cambiar un archivo .js o .css, sube el número ?v= para que nadie vea una mezcla de versiones -->
-<link rel="stylesheet" href="estilos.css?v=2">
+<link rel="stylesheet" href="estilos.css?v=3">
 </head>
 <body>
 <main class="app">
@@ -84,8 +84,12 @@
 </main>
 
 <dialog id="listo" aria-labelledby="t-listo">
-  <h2 id="t-listo">Tu invitación está lista</h2>
+  <h2 id="t-listo" tabindex="-1" autofocus>Tu invitación está lista</h2>
   <img id="resultado" alt="Invitación generada">
+  <div class="mensaje">
+    <label>Mensaje para WhatsApp<textarea id="texto"></textarea></label>
+    <button type="button" class="texto" id="copiar-texto">Copiar mensaje</button>
+  </div>
   <p id="nota" role="status"></p>
   <div class="acciones">
     <button type="button" class="boton lleno" id="compartir">Compartir por WhatsApp</button>
@@ -93,8 +97,8 @@
     <button type="button" class="texto" id="cerrar">Seguir editando</button>
   </div>
 </dialog>
-<script src="assets.js?v=2"></script>
-<script src="plantillas.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="assets.js?v=3"></script>
+<script src="plantillas.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

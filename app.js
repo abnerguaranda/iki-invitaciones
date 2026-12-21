@@ -82,7 +82,7 @@ function irA(n) {
   paso = n; document.querySelector('.app').dataset.paso = n;
   document.querySelectorAll('[data-paso]').forEach(s => { if (s.tagName === 'SECTION') s.classList.toggle('activo', +s.dataset.paso === n); });
   [...$('pasos').children].forEach((b, i) => i === n ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
-  $('atras').classList.toggle('fuera', !n); $('siguiente').classList.toggle('fuera', n === 3); $('generar').classList.toggle('fuera', n < 3);
+  $('atras').disabled = !n; $('siguiente').classList.toggle('fuera', n === 3); $('generar').classList.toggle('fuera', n < 3);
   if (n < 3) $('siguiente').textContent = 'Siguiente: ' + PASOS[n + 1].toLowerCase();
   scrollTo(0, 0);
 }
@@ -135,7 +135,18 @@ lienzo.addEventListener('wheel', e => { if (!est.foto) return; e.preventDefault(
 /* ---------- generar y compartir ---------- */
 const EN_CLAUDE = !!window.claude || self !== top, WEB = 'https://web.whatsapp.com/', PUBLICA = 'https://abnerguaranda.github.io/iki-invitaciones/';
 const MOVIL = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-let archivo = null, enlace = '', puede = false;
+let archivo = null, enlace = '', puede = false, auto = '';
+// Mensaje que acompaña la imagen; se puede editar antes de enviar
+function mensajeWa(d) {
+  const lugar = [d.lugar, d.ubicacion].filter(Boolean).join(', ');
+  return [
+    `¡Hola${d.para ? ', ' + d.para : ''}! 🎉`,
+    `${d.intro} ${d.evento} ${d.nombre}`.replace(/\s+/g, ' ').trim() + '.',
+    [`📅 ${d.larga}`, `🕒 ${d.hora}`, lugar && `📍 ${lugar}`].filter(Boolean).join('\n'),
+    d.confirma && `Confirma tu asistencia al ${d.confirma}.`,
+    d.mensaje || '¡Te esperamos para celebrar juntos!'
+  ].filter(Boolean).join('\n\n');
+}
 function nota(t, texto, url) { $('nota').textContent = t; if (url) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = texto; $('nota').append(a, '.'); } }
 $('generar').onclick = async () => {
   if (!completo()) return;
@@ -152,25 +163,36 @@ $('generar').onclick = async () => {
     const copia = !MOVIL && !!(navigator.clipboard?.write && window.ClipboardItem);
     $('compartir').hidden = !puede && !copia; $('compartir').textContent = puede ? 'Compartir por WhatsApp' : 'Copiar y abrir WhatsApp Web';
     $('descargar').classList.toggle('lleno', !puede && !copia);
-    if (puede) nota('Elige WhatsApp en la lista que se abre y luego el contacto o grupo.');
-    else if (copia) nota('En WhatsApp Web abre el chat y pega la imagen con Ctrl + V (⌘ + V en Mac).');
+    if (puede) nota('Elige WhatsApp y luego el contacto. Si el mensaje no aparece junto a la imagen, pégalo: también queda copiado.');
+    else if (copia) nota('Se abre WhatsApp Web con el mensaje escrito. Elige el contacto y pega la imagen con Ctrl + V (⌘ + V en Mac).');
     else if (EN_CLAUDE) nota('Dentro de Claude no se puede enviar directo a WhatsApp. Descárgala, o crea la invitación en ', 'la página de IKI', PUBLICA);
     else nota('Este navegador no permite enviarla directo. Mantén presionada la imagen para compartirla, o abre esta página en Chrome o Safari.');
-    $('listo').showModal();
+    // Conserva lo que se haya editado a mano mientras los datos no cambien
+    const m = mensajeWa(datos()); if (m !== auto) $('texto').value = auto = m;
+    $('listo').showModal(); $('listo').scrollTop = 0;
   } catch { $('pista').hidden = false; $('pista').className = 'aviso'; $('pista').textContent = 'No se pudo generar la imagen. Inténtalo otra vez.'; }
   b.disabled = false;
 };
 $('compartir').onclick = async () => {
   if (puede) {
-    try { await navigator.share({ files: [archivo] }); }
+    const text = $('texto').value.trim(), envio = { files: [archivo], text };
+    if (text) navigator.clipboard?.writeText(text).catch(() => {}); // respaldo: algunas versiones de WhatsApp descartan el texto
+    try { await navigator.share(text && navigator.canShare(envio) ? envio : { files: [archivo] }); }
     catch (e) { if (e.name !== 'AbortError') { $('descargar').classList.add('lleno'); nota('No se pudo abrir el menú para compartir. Descarga la imagen y adjúntala en el chat de WhatsApp.'); } }
     return;
   }
+  const wa = WEB + 'send?text=' + encodeURIComponent($('texto').value.trim());
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise((r, x) => lienzo.toBlob(b => b ? r(b) : x(), 'image/png')) })]);
-    nota('Imagen copiada. Pégala en el chat con Ctrl + V (⌘ + V en Mac). Si no se abrió, entra a ', 'WhatsApp Web', WEB);
-    window.open(WEB, '_blank', 'noopener');
-  } catch { $('descargar').classList.add('lleno'); nota('No se pudo copiar. Descarga la imagen y adjúntala en ', 'WhatsApp Web', WEB); }
+    nota('Imagen copiada. Elige el contacto y pégala con Ctrl + V (⌘ + V en Mac). Si no se abrió, entra a ', 'WhatsApp Web', wa);
+    window.open(wa, '_blank', 'noopener');
+  } catch { $('descargar').classList.add('lleno'); nota('No se pudo copiar. Descarga la imagen y adjúntala en ', 'WhatsApp Web', wa); }
+};
+$('copiar-texto').onclick = async () => {
+  const b = $('copiar-texto');
+  try { await navigator.clipboard.writeText($('texto').value); b.textContent = 'Mensaje copiado'; }
+  catch { $('texto').select(); b.textContent = document.execCommand('copy') ? 'Mensaje copiado' : 'Mantén presionado el texto para copiarlo'; }
+  setTimeout(() => { b.textContent = 'Copiar mensaje'; }, 2500);
 };
 // En el artefacto de Claude la descarga pasa por la página
 window.claude?.use?.('downloads').then(d => { if (d) $('descargar').addEventListener('click', e => { e.preventDefault(); d.save({ filename: archivo.name, data: archivo }).catch(() => nota('No se descargó. Mantén presionada la imagen, o haz clic derecho, para guardarla.')); }); }).catch(() => {});
